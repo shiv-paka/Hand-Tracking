@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether — Dual-Hand Fluid Calligraphy</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #030408;
+      color: #f0f2f8;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+    }
+
+    #canvas-container { position: fixed; inset: 0; z-index: 1; }
+
+    /* Serif Title Top Left */
+    header {
+      position: fixed;
+      top: 28px;
+      left: 34px;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    header h1 {
+      font-family: "Playfair Display", Georgia, "Times New Roman", serif;
+      font-weight: 400;
+      font-size: clamp(1.65rem, 2.6vw, 2.35rem);
+      letter-spacing: 0.04em;
+      color: rgba(248, 250, 255, 0.94);
+      text-shadow: 0 0 28px rgba(120, 180, 255, 0.25);
+    }
+
+    header p {
+      margin-top: 6px;
+      font-size: 0.78rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(180, 195, 225, 0.55);
+    }
+
+    /* Top-Right HUD & Dual-Hand Preview */
+    #hud-top-right {
+      position: fixed;
+      top: 28px;
+      right: 34px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(12, 16, 28, 0.58);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(12px);
+      font-size: 0.78rem;
+      letter-spacing: 0.04em;
+      color: rgba(235, 240, 255, 0.85);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4ef0b8;
+      box-shadow: 0 0 10px #4ef0b8;
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .status-dot.inactive {
+      background: #ffaa44;
+      box-shadow: 0 0 10px #ffaa44;
+    }
+
+    .mini-btn {
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(16, 22, 38, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(12px);
+      color: rgba(230, 238, 255, 0.85);
+      font-size: 0.75rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .mini-btn:hover {
+      background: rgba(55, 115, 195, 0.4);
+      border-color: rgba(130, 210, 255, 0.6);
+      color: #ffffff;
+    }
+
+    #cam-wrapper {
+      position: relative;
+      width: 172px;
+      height: 114px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(8, 10, 18, 0.72);
+      backdrop-filter: blur(10px);
+      opacity: 0.88;
+    }
+
+    #webcam {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+      opacity: 0.62;
+    }
+
+    #hand-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: scaleX(-1);
+    }
+
+    /* Bottom-Left Gesture Legend */
+    #gesture-bar {
+      position: fixed;
+      bottom: 26px;
+      left: 34px;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      max-width: 860px;
+      pointer-events: none;
+    }
+
+    .chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(12, 15, 26, 0.52);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(10px);
+      font-size: 0.74rem;
+      color: rgba(200, 212, 238, 0.68);
+      transition: all 0.2s ease;
+    }
+
+    .chip strong { color: rgba(245, 248, 255, 0.94); font-weight: 500; }
+
+    .chip.active {
+      border-color: rgba(110, 220, 255, 0.72);
+      background: rgba(30, 70, 120, 0.5);
+      color: #ffffff;
+      box-shadow: 0 0 18px rgba(80, 190, 255, 0.28);
+    }
+
+    /* Bottom-Right Active Mode Readout */
+    #mode-readout {
+      position: fixed;
+      bottom: 28px;
+      right: 34px;
+      z-index: 10;
+      text-align: right;
+      pointer-events: none;
+    }
+
+    #mode-name {
+      font-family: "Playfair Display", Georgia, serif;
+      font-size: 1.15rem;
+      color: rgba(245, 248, 255, 0.92);
+      letter-spacing: 0.03em;
+    }
+
+    #mode-sub {
+      margin-top: 3px;
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(160, 180, 220, 0.55);
+    }
+
+    /* Start Screen */
+    #start-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, rgba(10, 14, 26, 0.84), rgba(3, 4, 8, 0.96));
+      backdrop-filter: blur(14px);
+      text-align: center;
+      padding: 24px;
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+    }
+
+    #start-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    #start-screen h2 {
+      font-family: "Playfair Display", Georgia, serif;
+      font-weight: 400;
+      font-size: clamp(2rem, 4vw, 3.1rem);
+      letter-spacing: 0.04em;
+      margin-bottom: 12px;
+    }
+
+    #start-screen p {
+      max-width: 530px;
+      font-size: 0.92rem;
+      line-height: 1.6;
+      color: rgba(205, 215, 238, 0.75);
+      margin-bottom: 24px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+    }
+
+    .primary-btn {
+      padding: 13px 26px;
+      border-radius: 999px;
+      border: 1px solid rgba(130, 210, 255, 0.5);
+      background: rgba(45, 115, 195, 0.28);
+      color: #ffffff;
+      font-size: 0.86rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      box-shadow: 0 0 28px rgba(70, 175, 255, 0.22);
+    }
+
+    .primary-btn:hover {
+      background: rgba(65, 145, 235, 0.48);
+      border-color: rgba(170, 230, 255, 0.85);
+      transform: translateY(-1px);
+    }
+
+    .primary-btn.secondary {
+      border-color: rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      box-shadow: none;
+    }
+
+    #error-box {
+      margin-top: 18px;
+      max-width: 520px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(255, 75, 95, 0.14);
+      border: 1px solid rgba(255, 95, 115, 0.4);
+      color: #ffb8c0;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      display: none;
+    }
+
+    @media (max-width: 760px) {
+      #cam-wrapper { width: 116px; height: 78px; }
+      #gesture-bar { display: none; }
+    }
+  </style>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <header>
+    <h1>Aether Universe</h1>
+    <p>Dual-Hand Fluid Calligraphy &middot; Clean Canvas</p>
+  </header>
+
+  <div id="hud-top-right">
+    <div class="hud-row">
+      <button class="mini-btn" id="release-btn" title="Release written fluid strokes (or press C)">Release Fluid</button>
+      <div class="status-pill">
+        <span class="status-dot inactive" id="status-dot"></span>
+        <span id="status-text">Awaiting Input</span>
+      </div>
+    </div>
+    <div id="cam-wrapper">
+      <video id="webcam" autoplay playsinline muted></video>
+      <canvas id="hand-overlay"></canvas>
+    </div>
+  </div>
+
+  <div id="gesture-bar">
+    <div class="chip" data-gesture="draw"><strong>Index / Fist</strong> Write with Fluid</div>
+    <div class="chip" data-gesture="lift"><strong>2 Fingers</strong> Lift Pen Between Letters</div>
+    <div class="chip" data-gesture="erase"><strong>Open Palm (1 or 2 Hands)</strong> Wipe to Erase</div>
+    <div class="chip" data-gesture="pinch"><strong>Pinch (1 or 2 Hands)</strong> Drag &amp; Zoom Canvas</div>
+  </div>
+
+  <div id="mode-readout">
+    <div id="mode-name">Fluid Canvas</div>
+    <div id="mode-sub">Ready for Writing</div>
+  </div>
+
+  <div id="start-screen">
+    <h2>Aether Universe</h2>
+    <p>Write freely with 1 index finger or a closed fist, raise 2 fingers to lift the pen between letters, pinch with 1 or 2 hands to drag and zoom, and wipe with an open palm to erase.</p>
+    <div class="btn-row">
+      <button class="primary-btn" id="start-btn">Enable Camera &amp; Enter</button>
+      <button class="primary-btn secondary" id="mouse-btn">Enter with Mouse Mode</button>
+    </div>
+    <div id="error-box"></div>
+  </div>
+
+  <script>
+    (() => {
+      // ==========================================
+      // 1. FLUID CALLIGRAPHY CONFIGURATION
+      // ==========================================
+      const PARTICLE_COUNT = 16000;
+      const HIDDEN_Z = 9999;
+
+      const PALETTES = {
+        ambient: {
+          name: "Fluid Canvas",
+          sub: "Clean Canvas · Ready to Write",
+          hand0Ink: new THREE.Color(0x64f5ff),
+          hand1Ink: new THREE.Color(0xff70d9)
+        },
+        draw: {
+          name: "Fluid Calligraphy",
+          sub: "Index / Fist · Writing with Liquid Light",
+          hand0Ink: new THREE.Color(0x88faff),
+          hand1Ink: new THREE.Color(0xff80ec)
+        },
+        lift: {
+          name: "Pen Lifted",
+          sub: "2 Fingers · Move to Next Letter",
+          hand0Ink: new THREE.Color(0x88faff),
+          hand1Ink: new THREE.Color(0xff80ec)
+        },
+        erase: {
+          name: "Fluid Eraser",
+          sub: "Open Palm · Wiping Strokes",
+          hand0Ink: new THREE.Color(0x88faff),
+          hand1Ink: new THREE.Color(0xff80ec)
+        },
+        pinch: {
+          name: "Canvas Transform",
+          sub: "Pinch · Dragging & Zooming Fluid",
+          hand0Ink: new THREE.Color(0x88faff),
+          hand1Ink: new THREE.Color(0xff80ec)
+        }
+      };
+
+      // ==========================================
+      // 2. THREE.JS SCENE & GLOW SPRITES
+      // ==========================================
+      const container = document.getElementById("canvas-container");
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 300);
+      camera.position.set(0, 0, 44);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setClearColor(0x030408, 1);
+      container.appendChild(renderer.domElement);
+
+      function createGlowTexture(coreRatio = 0.34) {
+        const size = 128;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const half = size / 2;
+        const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+        grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
+        grad.addColorStop(coreRatio, "rgba(245, 252, 255, 0.96)");
+        grad.addColorStop(0.6, "rgba(140, 215, 255, 0.44)");
+        grad.addColorStop(1.0, "rgba(0, 0, 0, 0.0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      const particleSprite = createGlowTexture(0.34);
+      const nibSprite = createGlowTexture(0.42);
+
+      // ==========================================
+      // 3. CLEAN CANVAS FLUID STROKE PARTICLE POOL
+      // ==========================================
+      const geo = new THREE.BufferGeometry();
+      const positions = new Float32Array(PARTICLE_COUNT * 3);
+      const velocities = new Float32Array(PARTICLE_COUNT * 3);
+      const colors = new Float32Array(PARTICLE_COUNT * 3);
+      const seeds = new Float32Array(PARTICLE_COUNT);
+
+      // Particle state:
+      // 0 = inactive (parked off-screen so canvas starts completely clean)
+      // 1 = active written fluid stroke
+      // 2 = wiped / dispersing into fluid mist before vanishing
+      const modeState = new Uint8Array(PARTICLE_COUNT);
+      const targetPos = new Float32Array(PARTICLE_COUNT * 3);
+      const strokeTimer = new Float32Array(PARTICLE_COUNT);
+      const strokeOwner = new Uint8Array(PARTICLE_COUNT);
+
+      const tempColor = new THREE.Color();
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const i3 = i * 3;
+        positions[i3] = 0;
+        positions[i3 + 1] = 0;
+        positions[i3 + 2] = HIDDEN_Z;
+        seeds[i] = Math.random();
+        modeState[i] = 0;
+      }
+
+      const posAttr = new THREE.BufferAttribute(positions, 3);
+      posAttr.setUsage(THREE.DynamicDrawUsage);
+      const colAttr = new THREE.BufferAttribute(colors, 3);
+      colAttr.setUsage(THREE.DynamicDrawUsage);
+
+      geo.setAttribute("position", posAttr);
+      geo.setAttribute("color", colAttr);
+
+      const fluidPoints = new THREE.Points(
+        geo,
+        new THREE.PointsMaterial({
+          size: 1.05,
+          map: particleSprite,
+          vertexColors: true,
+          transparent: true,
+          opacity: 1.0,
+          depthWrite: false,
+          depthTest: false,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      fluidPoints.frustumCulled = false;
+      scene.add(fluidPoints);
+
+      let poolCursor = 0;
+
+      function spawnFluidStrokeParticle(x, y, z, vx, vy, vz, handIdx) {
+        const idx = poolCursor;
+        poolCursor = (poolCursor + 1) % PARTICLE_COUNT;
+        const i3 = idx * 3;
+
+        const jx = x + (Math.random() - 0.5) * 0.12;
+        const jy = y + (Math.random() - 0.5) * 0.12;
+        const jz = z + (Math.random() - 0.5) * 0.06;
+
+        // Spawn directly on the stroke path with tiny micro-velocity so strokes never lag or break
+        positions[i3] = jx;
+        positions[i3 + 1] = jy;
+        positions[i3 + 2] = jz;
+
+        velocities[i3] = vx * 0.12 + (Math.random() - 0.5) * 0.25;
+        velocities[i3 + 1] = vy * 0.12 + (Math.random() - 0.5) * 0.25;
+        velocities[i3 + 2] = vz * 0.12;
+
+        targetPos[i3] = jx;
+        targetPos[i3 + 1] = jy;
+        targetPos[i3 + 2] = jz;
+
+        modeState[idx] = 1;
+        strokeOwner[idx] = handIdx;
+        strokeTimer[idx] = 45.0;
+
+        const inkBase = handIdx === 0 ? PALETTES.ambient.hand0Ink : PALETTES.ambient.hand1Ink;
+        colors[i3] = inkBase.r;
+        colors[i3 + 1] = inkBase.g;
+        colors[i3 + 2] = inkBase.b;
+      }
+
+      // Smooth Quadratic Bezier curve interpolation between consecutive tracked points
+      // Eliminates gaps and polygonal corners during fast handwriting
+      function writeFluidCurve(p0, p1, p2, handIdx) {
+        const chordDist = p0.distanceTo(p1) + p1.distanceTo(p2);
+        const stepSize = 0.095;
+        const steps = Math.max(2, Math.min(80, Math.ceil(chordDist / stepSize)));
+
+        const vx = p2.x - p0.x;
+        const vy = p2.y - p0.y;
+        const vz = p2.z - p0.z;
+
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          const invT = 1 - t;
+          const b0 = invT * invT;
+          const b1 = 2 * invT * t;
+          const b2 = t * t;
+
+          const x = b0 * p0.x + b1 * p1.x + b2 * p2.x;
+          const y = b0 * p0.y + b1 * p1.y + b2 * p2.y;
+          const z = b0 * p0.z + b1 * p1.z + b2 * p2.z;
+
+          spawnFluidStrokeParticle(x, y, z, vx, vy, vz, handIdx);
+          spawnFluidStrokeParticle(x, y, z, vx, vy, vz, handIdx);
+        }
+      }
+
+      function transformAllStrokes(dx, dy, scaleFactor, pivotX, pivotY) {
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+          if (modeState[i] !== 1) continue;
+          const i3 = i * 3;
+
+          const tx = pivotX + (targetPos[i3] - pivotX) * scaleFactor + dx;
+          const ty = pivotY + (targetPos[i3 + 1] - pivotY) * scaleFactor + dy;
+          targetPos[i3] = tx;
+          targetPos[i3 + 1] = ty;
+
+          positions[i3] = pivotX + (positions[i3] - pivotX) * scaleFactor + dx;
+          positions[i3 + 1] = pivotY + (positions[i3 + 1] - pivotY) * scaleFactor + dy;
+        }
+      }
+
+      function releaseAllWrittenFluid(burst = true) {
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+          if (modeState[i] === 1) {
+            modeState[i] = 2;
+            strokeTimer[i] = 0.85;
+            if (burst) {
+              const i3 = i * 3;
+              velocities[i3] += (Math.random() - 0.5) * 12;
+              velocities[i3 + 1] += (Math.random() - 0.3) * 12;
+              velocities[i3 + 2] += (Math.random() - 0.5) * 12;
+            }
+          }
+        }
+        canvasZoomScale = 1.0;
+      }
+
+      document.getElementById("release-btn").addEventListener("click", () => releaseAllWrittenFluid(true));
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "KeyC") releaseAllWrittenFluid(true);
+      });
+
+      // ==========================================
+      // 4. DUAL-HAND SLOTS & VISUAL NIBS / AURAS
+      // ==========================================
+      const FINGERTIP_INDICES = [4, 8, 12, 16, 20];
+
+      function createHandSlot(nibColor) {
+        const nib = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: nibSprite,
+            color: nibColor,
+            transparent: true,
+            opacity: 0.0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        nib.scale.set(2.4, 2.4, 1);
+        scene.add(nib);
+
+        const eraserAura = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: particleSprite,
+            color: 0xff5e7e,
+            transparent: true,
+            opacity: 0.0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        eraserAura.scale.set(8.0, 8.0, 1);
+        scene.add(eraserAura);
+
+        const pinchAura = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: nibSprite,
+            color: 0xffe066,
+            transparent: true,
+            opacity: 0.0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        pinchAura.scale.set(3.2, 3.2, 1);
+        scene.add(pinchAura);
+
+        return {
+          detected: false,
+          label: "",
+          isLeftHand: false,
+          palmPos: new THREE.Vector3(),
+          prevPalmPos: new THREE.Vector3(),
+          palmVel: new THREE.Vector3(),
+          penPos: new THREE.Vector3(),
+          p0: new THREE.Vector3(),
+          p1: new THREE.Vector3(),
+          p2: new THREE.Vector3(),
+          strokePointCount: 0,
+          drawModeType: "", // "index" or "fist"
+          pinchPos: new THREE.Vector3(),
+          prevPinchPos: new THREE.Vector3(),
+          tips: Array.from({ length: 5 }, () => new THREE.Vector3()),
+          hasPrevPose: false,
+          fingerCount: 0,
+          isPinching: false,
+          isWiping: false,
+          isPenLifted: false,
+          isDrawing: false,
+          liftStreak: 0,
+          postPinchCooldown: 0,
+          postWipeCooldown: 0,
+          nib,
+          eraserAura,
+          pinchAura
+        };
+      }
+
+      const handsSlots = [
+        createHandSlot(0x80ffff),
+        createHandSlot(0xff85e4)
+      ];
+
+      let globalPaletteKey = "ambient";
+      let canvasZoomScale = 1.0;
+
+      // Two-hand pinch tracking state
+      let wasTwoHandPinching = false;
+      let prevTwoHandDist = 0;
+      let prevTwoHandMidX = 0;
+      let prevTwoHandMidY = 0;
+
+      function landmarkToWorld(lm, targetVec) {
+        targetVec.set((0.5 - lm.x) * 48, (0.5 - lm.y) * 32, -lm.z * 26);
+        return targetVec;
+      }
+
+      function classifyHand(landmarks, wasPinching) {
+        const wrist = landmarks[0];
+        const pinkyMcp = landmarks[17];
+
+        // 1. PINCH CHECK (Highest Priority - with hysteresis so drag/zoom never drops)
+        const aspect = 1.33; // ~4:3 webcam aspect correction
+        const pinchDist = Math.hypot(
+          (landmarks[4].x - landmarks[8].x) * aspect,
+          landmarks[4].y - landmarks[8].y
+        );
+        const pinchThreshold = wasPinching ? 0.078 : 0.056;
+        const isPinching = pinchDist < pinchThreshold;
+
+        // Finger extension ratios (tip distance vs PIP joint distance from wrist)
+        const pairs = [[8, 6], [12, 10], [16, 14], [20, 18]];
+        const extended = pairs.map(([tipIdx, pipIdx]) => {
+          const tipDist = Math.hypot(landmarks[tipIdx].x - wrist.x, landmarks[tipIdx].y - wrist.y);
+          const pipDist = Math.hypot(landmarks[pipIdx].x - wrist.x, landmarks[pipIdx].y - wrist.y);
+          return tipDist > pipDist * 1.09;
+        });
+
+        const [indexOpen, middleOpen, ringOpen, pinkyOpen] = extended;
+
+        // Thumb check
+        const dTip = Math.hypot(landmarks[4].x - pinkyMcp.x, landmarks[4].y - pinkyMcp.y);
+        const dIp = Math.hypot(landmarks[3].x - pinkyMcp.x, landmarks[3].y - pinkyMcp.y);
+        const thumbOpen = dTip > dIp * 1.15;
+
+        const count = (thumbOpen ? 1 : 0) + extended.filter(Boolean).length;
+
+        // 2. OPEN PALM (Either or Both Hands) -> Wipe to Erase
+        const isOpenPalm = !isPinching && indexOpen && middleOpen && ringOpen && pinkyOpen;
+
+        // 3. 2 FINGERS (Index + Middle extended, Ring + Pinky curled) -> Lift Pen Between Letters
+        const isTwoFingerLift = !isPinching && !isOpenPalm && indexOpen && middleOpen && !ringOpen && !pinkyOpen;
+
+        // 4. WRITE WITH INDEX FINGER OR CLOSED FIST
+        // - Index pose: Index open, middle/ring/pinky curled
+        // - Fist pose: All 4 fingers curled (and thumb not extended out)
+        const isIndexPose = !isPinching && !isOpenPalm && !isTwoFingerLift && indexOpen && !middleOpen && !ringOpen && !pinkyOpen;
+        const isFistPose = !isPinching && !isOpenPalm && !isTwoFingerLift && !indexOpen && !middleOpen && !ringOpen && !pinkyOpen;
+
+        return {
+          count,
+          isPinching,
+          isOpenPalm,
+          isTwoFingerLift,
+          isIndexPose,
+          isFistPose
+        };
+      }
+
+      // HUD Helpers
+      const statusDot = document.getElementById("status-dot");
+      const statusText = document.getElementById("status-text");
+      const modeNameEl = document.getElementById("mode-name");
+      const modeSubEl = document.getElementById("mode-sub");
+      const chips = document.querySelectorAll(".chip");
+
+      function updateHUD(overrideStatus) {
+        const activeHands = handsSlots.filter(h => h.detected);
+
+        if (overrideStatus) {
+          statusDot.classList.remove("inactive");
+          statusText.textContent = overrideStatus;
+        } else if (activeHands.length === 0) {
+          statusDot.classList.add("inactive");
+          statusText.textContent = "Show 1 or 2 Hands";
+          chips.forEach(c => c.classList.remove("active"));
+          modeNameEl.textContent = PALETTES.ambient.name;
+          modeSubEl.textContent = PALETTES.ambient.sub;
+          return;
+        } else {
+          statusDot.classList.remove("inactive");
+          const summary = activeHands
+            .map((h, i) => {
+              const stateStr = h.isPinching
+                ? "Pinch"
+                : h.isWiping
+                ? "Wiping"
+                : h.isDrawing
+                ? (h.drawModeType === "fist" ? "Fist Write" : "Writing")
+                : h.isPenLifted
+                ? "Pen Lifted"
+                : `${h.fingerCount}f`;
+              return `${h.label || `H${i + 1}`}: ${stateStr}`;
+            })
+            .join(" · ");
+          statusText.textContent = `${activeHands.length} Hand${activeHands.length > 1 ? "s" : ""} (${summary})`;
+        }
+
+        const writingCount = activeHands.filter(h => h.isDrawing).length;
+        const pinchingCount = activeHands.filter(h => h.isPinching).length;
+        const wipingCount = activeHands.filter(h => h.isWiping).length;
+        const anyPenLifted = activeHands.some(h => h.isPenLifted);
+
+        chips.forEach(chip => {
+          const g = chip.dataset.gesture;
+          let active = false;
+          if (g === "draw" && writingCount > 0) active = true;
+          if (g === "lift" && anyPenLifted) active = true;
+          if (g === "erase" && wipingCount > 0) active = true;
+          if (g === "pinch" && pinchingCount > 0) active = true;
+          chip.classList.toggle("active", active);
+        });
+
+        if (pinchingCount > 0) {
+          modeNameEl.textContent = pinchingCount === 2
+            ? `Zooming Canvas (${canvasZoomScale.toFixed(2)}x)`
+            : "Dragging Fluid Canvas";
+          modeSubEl.textContent = pinchingCount === 2
+            ? "Two-Hand Pinch · Spread or Pinch to Scale"
+            : "Single-Hand Pinch · Move Hand to Pan";
+        } else if (wipingCount > 0) {
+          modeNameEl.textContent = PALETTES.erase.name;
+          modeSubEl.textContent = wipingCount === 2 ? "Dual Open Palms · Wiping Strokes" : PALETTES.erase.sub;
+        } else if (writingCount > 0) {
+          modeNameEl.textContent = writingCount === 2 ? "Dual-Hand Fluid Writing" : PALETTES.draw.name;
+          modeSubEl.textContent = PALETTES.draw.sub;
+        } else if (anyPenLifted) {
+          modeNameEl.textContent = PALETTES.lift.name;
+          modeSubEl.textContent = PALETTES.lift.sub;
+        } else {
+          const pal = PALETTES[globalPaletteKey] || PALETTES.ambient;
+          modeNameEl.textContent = pal.name;
+          modeSubEl.textContent = pal.sub;
+        }
+      }
+
+      // ==========================================
+      // 5. MEDIAPIPE HANDS (LOW-LATENCY DUAL-HAND)
+      // ==========================================
+      const videoEl = document.getElementById("webcam");
+      const overlayCanvas = document.getElementById("hand-overlay");
+      const overlayCtx = overlayCanvas.getContext("2d");
+
+      const HAND_CONNECTIONS = [
+        [0,1],[1,2],[2,3],[3,4],
+        [0,5],[5,6],[6,7],[7,8],
+        [5,9],[9,10],[10,11],[11,12],
+        [9,13],[13,14],[14,15],[15,16],
+        [13,17],[0,17],[17,18],[18,19],[19,20]
+      ];
+
+      function drawDualSkeletons(multiLandmarks) {
+        const w = overlayCanvas.width;
+        const h = overlayCanvas.height;
+        overlayCtx.clearRect(0, 0, w, h);
+        if (!multiLandmarks) return;
+
+        const strokeColors = ["rgba(100, 240, 255, 0.88)", "rgba(255, 115, 220, 0.88)"];
+        multiLandmarks.forEach((landmarks, idx) => {
+          overlayCtx.strokeStyle = strokeColors[idx % strokeColors.length];
+          overlayCtx.lineWidth = 1.5;
+          for (const [a, b] of HAND_CONNECTIONS) {
+            overlayCtx.beginPath();
+            overlayCtx.moveTo(landmarks[a].x * w, landmarks[a].y * h);
+            overlayCtx.lineTo(landmarks[b].x * w, landmarks[b].y * h);
+            overlayCtx.stroke();
+          }
+
+          overlayCtx.fillStyle = "#ffffff";
+          for (const tipIdx of FINGERTIP_INDICES) {
+            overlayCtx.beginPath();
+            overlayCtx.arc(
+              landmarks[tipIdx].x * w,
+              landmarks[tipIdx].y * h,
+              tipIdx === 8 ? 3.5 : 2.1,
+              0,
+              Math.PI * 2
+            );
+            overlayCtx.fill();
+          }
+        });
+      }
+
+      function onHandResults(results) {
+        const multiLandmarks = results.multiHandLandmarks || [];
+        const multiHandedness = results.multiHandedness || [];
+        drawDualSkeletons(multiLandmarks);
+
+        for (let s = 0; s < 2; s++) {
+          const slot = handsSlots[s];
+          const lm = multiLandmarks[s];
+
+          if (!lm) {
+            slot.detected = false;
+            slot.hasPrevPose = false;
+            slot.strokePointCount = 0;
+            slot.drawModeType = "";
+            slot.isPinching = false;
+            slot.isWiping = false;
+            slot.isPenLifted = false;
+            slot.isDrawing = false;
+            slot.liftStreak = 0;
+            continue;
+          }
+
+          slot.detected = true;
+          const rawLabel = multiHandedness[s]?.label || "";
+          slot.label = rawLabel === "Left" ? "R" : rawLabel === "Right" ? "L" : `H${s + 1}`;
+          slot.isLeftHand = slot.label === "L";
+
+          // Palm center
+          const rawPalm = {
+            x: (lm[0].x + lm[9].x) * 0.5,
+            y: (lm[0].y + lm[9].y) * 0.5,
+            z: (lm[0].z + lm[9].z) * 0.5
+          };
+
+          slot.prevPalmPos.copy(slot.palmPos);
+          landmarkToWorld(rawPalm, slot.palmPos);
+          if (!slot.hasPrevPose) slot.prevPalmPos.copy(slot.palmPos);
+          slot.palmVel.subVectors(slot.palmPos, slot.prevPalmPos);
+
+          // Fingertips
+          for (let f = 0; f < 5; f++) {
+            landmarkToWorld(lm[FINGERTIP_INDICES[f]], slot.tips[f]);
+          }
+
+          // Pinch midpoint between thumb tip (4) & index tip (8)
+          slot.prevPinchPos.copy(slot.pinchPos);
+          slot.pinchPos.set(
+            (slot.tips[0].x + slot.tips[1].x) * 0.5,
+            (slot.tips[0].y + slot.tips[1].y) * 0.5,
+            0
+          );
+          if (!slot.hasPrevPose || !slot.isPinching) {
+            slot.prevPinchPos.copy(slot.pinchPos);
+          }
+
+          // Classify gesture (with Pinch priority)
+          const {
+            count,
+            isPinching,
+            isOpenPalm,
+            isTwoFingerLift,
+            isIndexPose,
+            isFistPose
+          } = classifyHand(lm, slot.isPinching);
+
+          slot.fingerCount = count;
+
+          if (slot.isPinching && !isPinching) {
+            // Prevent stray ink dot right as pinch releases
+            slot.postPinchCooldown = 4;
+          }
+          if (slot.isWiping && !isOpenPalm) {
+            slot.postWipeCooldown = 3;
+          }
+
+          if (slot.postPinchCooldown > 0) slot.postPinchCooldown--;
+          if (slot.postWipeCooldown > 0) slot.postWipeCooldown--;
+
+          slot.isPinching = isPinching;
+          slot.isWiping = !isPinching && isOpenPalm;
+
+          // Debounce 2-finger pen lift by 2 frames so fast hand motion never accidentally breaks a stroke
+          if (!isPinching && !isOpenPalm && isTwoFingerLift) {
+            slot.liftStreak++;
+          } else {
+            slot.liftStreak = 0;
+          }
+          slot.isPenLifted = slot.liftStreak >= 2;
+
+          const canWriteNow = !slot.isPinching && !slot.isWiping && !slot.isPenLifted &&
+                              slot.postPinchCooldown === 0 && slot.postWipeCooldown === 0;
+
+          const wantsWrite = canWriteNow && (isIndexPose || isFistPose);
+          const nextDrawType = isFistPose ? "fist" : isIndexPose ? "index" : "";
+
+          // Compute pen tip position:
+          // - Index finger: fingertip (landmark 8)
+          // - Fist: index knuckle (landmark 5) so fist writing feels natural and centered
+          if (nextDrawType === "fist") {
+            landmarkToWorld(lm[5], slot.penPos);
+            slot.penPos.z = 0;
+          } else {
+            slot.penPos.set(slot.tips[1].x, slot.tips[1].y, 0);
+          }
+
+          // Reset spline buffer if switching between Index and Fist mid-stroke so no straight jump occurs
+          if (wantsWrite && slot.drawModeType && slot.drawModeType !== nextDrawType) {
+            slot.strokePointCount = 0;
+          }
+          slot.drawModeType = nextDrawType;
+          slot.isDrawing = wantsWrite;
+          slot.hasPrevPose = true;
+
+          // FLUID WRITING WITH QUADRATIC BEZIER SPLINE INTERPOLATION
+          if (slot.isDrawing) {
+            if (slot.strokePointCount === 0) {
+              slot.p0.copy(slot.penPos);
+              slot.p1.copy(slot.penPos);
+              slot.p2.copy(slot.penPos);
+              slot.strokePointCount = 1;
+              const inkOwner = slot.isLeftHand ? 1 : 0;
+              spawnFluidStrokeParticle(slot.penPos.x, slot.penPos.y, 0, 0, 0, 0, inkOwner);
+            } else {
+              // Adaptive smoothing: near-instant response on fast strokes, gentle jitter damping when slow
+              const moveDist = slot.p2.distanceTo(slot.penPos);
+              const alpha = moveDist > 1.2 ? 0.88 : 0.72;
+
+              slot.p0.copy(slot.p1);
+              slot.p1.copy(slot.p2);
+              slot.p2.lerp(slot.penPos, alpha);
+
+              // Guard against wild webcam tracking teleportation (> 18 world units in 1 frame)
+              if (slot.p1.distanceTo(slot.p2) < 18.0) {
+                const inkOwner = slot.isLeftHand ? 1 : 0;
+                const mid01 = new THREE.Vector3().addVectors(slot.p0, slot.p1).multiplyScalar(0.5);
+                const mid12 = new THREE.Vector3().addVectors(slot.p1, slot.p2).multiplyScalar(0.5);
+                writeFluidCurve(mid01, slot.p1, mid12, inkOwner);
+              } else {
+                slot.p0.copy(slot.penPos);
+                slot.p1.copy(slot.penPos);
+                slot.p2.copy(slot.penPos);
+              }
+              slot.strokePointCount++;
+            }
+          } else {
+            slot.strokePointCount = 0;
+          }
+        }
+
+        // ==========================================
+        // PINCH DRAG (1 HAND) & PINCH ZOOM (2 HANDS)
+        // ==========================================
+        const pinchingHands = handsSlots.filter(h => h.detected && h.isPinching);
+
+        if (pinchingHands.length === 2) {
+          const hA = pinchingHands[0];
+          const hB = pinchingHands[1];
+
+          const curDist = Math.max(1.2, Math.hypot(hA.pinchPos.x - hB.pinchPos.x, hA.pinchPos.y - hB.pinchPos.y));
+          const curMidX = (hA.pinchPos.x + hB.pinchPos.x) * 0.5;
+          const curMidY = (hA.pinchPos.y + hB.pinchPos.y) * 0.5;
+
+          if (wasTwoHandPinching && prevTwoHandDist > 0.5) {
+            const rawRatio = curDist / prevTwoHandDist;
+            // Clamp per-frame zoom delta for silky smoothness
+            const clampedRatio = THREE.MathUtils.clamp(rawRatio, 0.88, 1.14);
+            const nextScale = THREE.MathUtils.clamp(canvasZoomScale * clampedRatio, 0.25, 4.5);
+            const appliedFactor = nextScale / canvasZoomScale;
+            canvasZoomScale = nextScale;
+
+            const panDx = curMidX - prevTwoHandMidX;
+            const panDy = curMidY - prevTwoHandMidY;
+
+            transformAllStrokes(panDx, panDy, appliedFactor, curMidX, curMidY);
+          }
+
+          prevTwoHandDist = curDist;
+          prevTwoHandMidX = curMidX;
+          prevTwoHandMidY = curMidY;
+          wasTwoHandPinching = true;
+          globalPaletteKey = "pinch";
+        } else if (pinchingHands.length === 1) {
+          wasTwoHandPinching = false;
+          const pHand = pinchingHands[0];
+          const dx = pHand.pinchPos.x - pHand.prevPinchPos.x;
+          const dy = pHand.pinchPos.y - pHand.prevPinchPos.y;
+
+          if (Math.hypot(dx, dy) < 12.0) {
+            transformAllStrokes(dx, dy, 1.0, pHand.pinchPos.x, pHand.pinchPos.y);
+          }
+          globalPaletteKey = "pinch";
+        } else {
+          wasTwoHandPinching = false;
+          if (handsSlots.some(h => h.detected && h.isWiping)) {
+            globalPaletteKey = "erase";
+          } else if (handsSlots.some(h => h.detected && h.isDrawing)) {
+            globalPaletteKey = "draw";
+          } else if (handsSlots.some(h => h.detected && h.isPenLifted)) {
+            globalPaletteKey = "lift";
+          } else {
+            globalPaletteKey = "ambient";
+          }
+        }
+
+        updateHUD();
+      }
+
+      async function initCameraAndHands() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error(
+            "Browser blocked camera access because this page was opened via file://. Run a local server (http://localhost:8000) or click 'Enter with Mouse Mode'."
+          );
+        }
+        if (typeof Hands === "undefined") {
+          throw new Error("MediaPipe Hands failed to load. Please check your internet connection.");
+        }
+
+        // 640x360 widescreen capture minimizes frame processing latency for faster tracking
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 640 },
+            height: { ideal: 360 },
+            frameRate: { ideal: 60 },
+            facingMode: "user"
+          },
+          audio: false
+        });
+
+        videoEl.srcObject = stream;
+        await videoEl.play();
+        overlayCanvas.width = 172;
+        overlayCanvas.height = 114;
+
+        const hands = new Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+        });
+
+        hands.setOptions({
+          maxNumHands: 2,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.58,
+          minTrackingConfidence: 0.52
+        });
+
+        hands.onResults(onHandResults);
+
+        let busy = false;
+        async function processVideoFrame() {
+          if (videoEl.readyState >= 2 && !busy) {
+            busy = true;
+            try {
+              await hands.send({ image: videoEl });
+            } catch (e) {
+              console.warn(e);
+            }
+            busy = false;
+          }
+          requestAnimationFrame(processVideoFrame);
+        }
+        processVideoFrame();
+      }
+
+      // Start & Mouse Fallback
+      const startScreen = document.getElementById("start-screen");
+      const startBtn = document.getElementById("start-btn");
+      const mouseBtn = document.getElementById("mouse-btn");
+      const errorBox = document.getElementById("error-box");
+
+      startBtn.addEventListener("click", async () => {
+        errorBox.style.display = "none";
+        startBtn.disabled = true;
+        startBtn.textContent = "Requesting Camera...";
+        try {
+          await initCameraAndHands();
+          startScreen.classList.add("hidden");
+        } catch (err) {
+          startBtn.disabled = false;
+          startBtn.textContent = "Retry Camera";
+          errorBox.style.display = "block";
+          errorBox.innerHTML = `<strong>Webcam Error:</strong> ${err.message || err}`;
+        }
+      });
+
+      mouseBtn.addEventListener("click", () => {
+        startScreen.classList.add("hidden");
+        enableMouseFallback();
+      });
+
+      function enableMouseFallback() {
+        document.getElementById("cam-wrapper").style.display = "none";
+        updateHUD("Mouse Mode (Left-Drag = Write, Shift+Drag = Pan, Wheel = Zoom, Right-Drag = Erase)");
+
+        const rayPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+        const raycaster = new THREE.Raycaster();
+        const mouseNdc = new THREE.Vector2();
+        const slot = handsSlots[0];
+        let leftDown = false;
+        let rightDown = false;
+        let panDown = false;
+
+        window.addEventListener("contextmenu", (e) => e.preventDefault());
+
+        window.addEventListener("wheel", (e) => {
+          const factor = e.deltaY < 0 ? 1.08 : 0.92;
+          const nextScale = THREE.MathUtils.clamp(canvasZoomScale * factor, 0.25, 4.5);
+          const applied = nextScale / canvasZoomScale;
+          canvasZoomScale = nextScale;
+          transformAllStrokes(0, 0, applied, slot.penPos.x, slot.penPos.y);
+          updateHUD(`Mouse Mode · Zoom ${canvasZoomScale.toFixed(2)}x`);
+        }, { passive: true });
+
+        window.addEventListener("pointermove", (e) => {
+          mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+          mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+          raycaster.setFromCamera(mouseNdc, camera);
+
+          slot.prevPalmPos.copy(slot.palmPos);
+          raycaster.ray.intersectPlane(rayPlane, slot.palmPos);
+          slot.palmVel.subVectors(slot.palmPos, slot.prevPalmPos);
+          slot.prevPinchPos.copy(slot.pinchPos);
+          slot.pinchPos.set(slot.palmPos.x, slot.palmPos.y, 0);
+          slot.penPos.set(slot.palmPos.x, slot.palmPos.y, 0);
+          slot.detected = true;
+
+          if (panDown) {
+            slot.isPinching = true;
+            slot.isWiping = false;
+            slot.isDrawing = false;
+            slot.isPenLifted = false;
+            slot.strokePointCount = 0;
+            const dx = slot.pinchPos.x - slot.prevPinchPos.x;
+            const dy = slot.pinchPos.y - slot.prevPinchPos.y;
+            transformAllStrokes(dx, dy, 1.0, slot.pinchPos.x, slot.pinchPos.y);
+          } else if (rightDown) {
+            slot.isPinching = false;
+            slot.isWiping = true;
+            slot.isDrawing = false;
+            slot.isPenLifted = false;
+            slot.strokePointCount = 0;
+          } else if (leftDown) {
+            slot.isPinching = false;
+            slot.isWiping = false;
+            slot.isDrawing = true;
+            slot.isPenLifted = false;
+
+            if (slot.strokePointCount === 0) {
+              slot.p0.copy(slot.penPos);
+              slot.p1.copy(slot.penPos);
+              slot.p2.copy(slot.penPos);
+              slot.strokePointCount = 1;
+              spawnFluidStrokeParticle(slot.penPos.x, slot.penPos.y, 0, 0, 0, 0, 0);
+            } else {
+              slot.p0.copy(slot.p1);
+              slot.p1.copy(slot.p2);
+              slot.p2.copy(slot.penPos);
+              const mid01 = new THREE.Vector3().addVectors(slot.p0, slot.p1).multiplyScalar(0.5);
+              const mid12 = new THREE.Vector3().addVectors(slot.p1, slot.p2).multiplyScalar(0.5);
+              writeFluidCurve(mid01, slot.p1, mid12, 0);
+              slot.strokePointCount++;
+            }
+          } else {
+            slot.isPinching = false;
+            slot.isWiping = false;
+            slot.isDrawing = false;
+            slot.isPenLifted = true;
+            slot.strokePointCount = 0;
+          }
+          updateHUD("Mouse Mode · Left-Drag = Write, Shift+Drag = Pan, Wheel = Zoom, Right-Drag = Wipe");
+        });
+
+        window.addEventListener("pointerdown", (e) => {
+          if (e.button === 0 && e.shiftKey) {
+            panDown = true;
+            slot.isPinching = true;
+          } else if (e.button === 0) {
+            leftDown = true;
+            slot.isDrawing = true;
+            slot.isPenLifted = false;
+            slot.p0.copy(slot.penPos);
+            slot.p1.copy(slot.penPos);
+            slot.p2.copy(slot.penPos);
+            slot.strokePointCount = 1;
+          }
+          if (e.button === 2) {
+            rightDown = true;
+            slot.isWiping = true;
+            slot.isDrawing = false;
+          }
+        });
+
+        window.addEventListener("pointerup", (e) => {
+          if (e.button === 0) {
+            leftDown = false;
+            panDown = false;
+            slot.isPinching = false;
+            slot.isDrawing = false;
+            slot.isPenLifted = true;
+            slot.strokePointCount = 0;
+          }
+          if (e.button === 2) {
+            rightDown = false;
+            slot.isWiping = false;
+          }
+        });
+      }
+
+      // ==========================================
+      // 6. FLUID CALLIGRAPHY PHYSICS & RENDER LOOP
+      // ==========================================
+      const clock = new THREE.Clock();
+      const targetColor = new THREE.Color();
+      const flowVec = new THREE.Vector3();
+
+      function computeLaminarFlow(x, y, z, t, scale, out) {
+        const sx = x * scale, sy = y * scale, sz = z * scale;
+        out.set(
+          Math.sin(sy + t) - Math.cos(sz * 1.1 - t * 0.75),
+          Math.sin(sz + t * 0.85) - Math.cos(sx * 1.1 + t * 0.65),
+          Math.sin(sx - t * 0.8) - Math.cos(sy * 1.1 + t * 0.9)
+        );
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        const dt = Math.min(clock.getDelta(), 0.033);
+        const elapsed = clock.getElapsedTime();
+        const pal = PALETTES[globalPaletteKey] || PALETTES.ambient;
+
+        // Update visual nibs, pinch indicators & open-palm eraser auras for both hands
+        for (let s = 0; s < 2; s++) {
+          const slot = handsSlots[s];
+
+          // Open palm eraser indicator (Either or both hands)
+          if (slot.detected && slot.isWiping) {
+            slot.eraserAura.position.lerp(slot.palmPos, 0.55);
+            slot.eraserAura.material.opacity = THREE.MathUtils.lerp(slot.eraserAura.material.opacity, 0.46, 0.28);
+            const pulse = 7.8 + Math.sin(elapsed * 12) * 0.6;
+            slot.eraserAura.scale.set(pulse, pulse, 1);
+          } else {
+            slot.eraserAura.material.opacity = THREE.MathUtils.lerp(slot.eraserAura.material.opacity, 0.0, 0.28);
+          }
+
+          // Pinch grab / zoom indicator
+          if (slot.detected && slot.isPinching) {
+            slot.pinchAura.position.lerp(slot.pinchPos, 0.65);
+            slot.pinchAura.material.opacity = THREE.MathUtils.lerp(slot.pinchAura.material.opacity, 0.88, 0.3);
+            const pScale = 3.1 + Math.sin(elapsed * 14) * 0.35;
+            slot.pinchAura.scale.set(pScale, pScale, 1);
+          } else {
+            slot.pinchAura.material.opacity = THREE.MathUtils.lerp(slot.pinchAura.material.opacity, 0.0, 0.3);
+          }
+
+          // Writing nib cursor
+          if (slot.detected && !slot.isWiping && !slot.isPinching) {
+            const targetCursorPos = slot.isDrawing ? slot.p2 : slot.penPos;
+            slot.nib.position.lerp(targetCursorPos, 0.72);
+            const targetOp = slot.isDrawing ? 0.98 : slot.isPenLifted ? 0.34 : 0.22;
+            const targetScale = slot.isDrawing ? 2.4 : 1.25;
+            slot.nib.material.opacity = THREE.MathUtils.lerp(slot.nib.material.opacity, targetOp, 0.35);
+            slot.nib.scale.lerp(new THREE.Vector3(targetScale, targetScale, 1), 0.35);
+          } else {
+            slot.nib.material.opacity = THREE.MathUtils.lerp(slot.nib.material.opacity, 0.0, 0.3);
+          }
+        }
+
+        // Check active open-palm wipers (1 or 2 hands) for localized stroke erasing
+        const wipers = handsSlots.filter(h => h.detected && h.isWiping);
+        const eraseRadius = 4.6;
+        const eraseRadiusSq = eraseRadius * eraseRadius;
+
+        // Update active fluid stroke particles
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+          const state = modeState[i];
+          if (state === 0) continue;
+
+          const i3 = i * 3;
+          let px = positions[i3], py = positions[i3 + 1], pz = positions[i3 + 2];
+          let vx = velocities[i3], vy = velocities[i3 + 1], vz = velocities[i3 + 2];
+          const seed = seeds[i];
+
+          // State 2: Wiped / dispersing particles that fade out and return to hidden pool
+          if (state === 2) {
+            strokeTimer[i] -= dt;
+            if (strokeTimer[i] <= 0) {
+              modeState[i] = 0;
+              positions[i3 + 2] = HIDDEN_Z;
+              continue;
+            }
+
+            computeLaminarFlow(px, py, pz, elapsed * 0.9, 0.06, flowVec);
+            vx = (vx + flowVec.x * 4.0 * dt) * 0.93;
+            vy = (vy + flowVec.y * 4.0 * dt) * 0.93;
+            vz = (vz + flowVec.z * 4.0 * dt) * 0.93;
+
+            px += vx * dt;
+            py += vy * dt;
+            pz += vz * dt;
+
+            positions[i3] = px; positions[i3 + 1] = py; positions[i3 + 2] = pz;
+            velocities[i3] = vx; velocities[i3 + 1] = vy; velocities[i3 + 2] = vz;
+
+            colors[i3] *= 0.91;
+            colors[i3 + 1] *= 0.91;
+            colors[i3 + 2] *= 0.91;
+            continue;
+          }
+
+          // State 1: Active fluid stroke particle
+          strokeTimer[i] -= dt;
+          if (strokeTimer[i] <= 0) {
+            modeState[i] = 2;
+            strokeTimer[i] = 0.8;
+            continue;
+          }
+
+          // Check if swept by Either or Both Open Palm Erasers
+          let erasedByWipe = false;
+          for (let w = 0; w < wipers.length; w++) {
+            const wiper = wipers[w];
+            const dx = px - wiper.palmPos.x;
+            const dy = py - wiper.palmPos.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < eraseRadiusSq) {
+              modeState[i] = 2;
+              strokeTimer[i] = 0.55;
+              const dist = Math.sqrt(distSq) + 0.1;
+              const push = (1 - dist / eraseRadius) * 14.0;
+              velocities[i3] = wiper.palmVel.x * 16.0 + (dx / dist) * push;
+              velocities[i3 + 1] = wiper.palmVel.y * 16.0 + (dy / dist) * push;
+              velocities[i3 + 2] = (Math.random() - 0.5) * 6.0;
+              erasedByWipe = true;
+              break;
+            }
+          }
+          if (erasedByWipe) continue;
+
+          // Subtle liquid shimmer along the written stroke
+          const shimmerScale = Math.min(1.0, canvasZoomScale);
+          const rippleX = Math.sin(elapsed * 2.8 + targetPos[i3 + 1] * 0.45 + seed * 4.0) * 0.055 * shimmerScale;
+          const rippleY = Math.cos(elapsed * 2.4 + targetPos[i3] * 0.45 + seed * 4.0) * 0.055 * shimmerScale;
+          const tx = targetPos[i3] + rippleX;
+          const ty = targetPos[i3 + 1] + rippleY;
+          const tz = targetPos[i3 + 2];
+
+          vx = (vx + (tx - px) * 65.0 * dt) * 0.74;
+          vy = (vy + (ty - py) * 65.0 * dt) * 0.74;
+          vz = (vz + (tz - pz) * 65.0 * dt) * 0.74;
+
+          px += vx * dt;
+          py += vy * dt;
+          pz += vz * dt;
+
+          positions[i3] = px; positions[i3 + 1] = py; positions[i3 + 2] = pz;
+          velocities[i3] = vx; velocities[i3 + 1] = vy; velocities[i3 + 2] = vz;
+
+          const inkBase = strokeOwner[i] === 0 ? pal.hand0Ink : pal.hand1Ink;
+          const pulse = 0.9 + Math.sin(elapsed * 4.0 + i * 0.12) * 0.1;
+          targetColor.copy(inkBase).multiplyScalar(pulse);
+
+          colors[i3] += (targetColor.r - colors[i3]) * 0.22;
+          colors[i3 + 1] += (targetColor.g - colors[i3 + 1]) * 0.22;
+          colors[i3 + 2] += (targetColor.b - colors[i3 + 2]) * 0.22;
+        }
+
+        posAttr.needsUpdate = true;
+        colAttr.needsUpdate = true;
+
+        camera.position.x = 0;
+        camera.position.y = 0;
+        camera.lookAt(0, 0, 0);
+
+        renderer.render(scene, camera);
+      }
+
+      animate();
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    })();
+  </script>
+</body>
+</html>
