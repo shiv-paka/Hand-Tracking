@@ -1,0 +1,18 @@
+Aether — Dual-Hand Fluid Calligraphy
+Aether Universe is a webcam-powered digital calligraphy app that lets you draw, navigate, and erase on a fluid canvas using single- or dual-hand gestures—completely touch-free.
+
+Gesture Controls
+Index Finger / Fist (1 Hand): Write with fluid on the canvas.
+
+2 Fingers (1 Hand): Lift the pen to reposition between letters without leaving a trail.
+
+Open Palm (1 or 2 Hands): Wipe across the canvas to erase strokes.
+
+Pinch (1 or 2 Hands): pinch with one hand to move the workspace , pinch with both hands to zoom in and out.
+
+Quick Start
+Open particle-universe.html in a modern browser and allow webcam access.
+
+Hold 1 or 2 hands in view of the camera until tracking activates.
+
+Draw with an index finger or fist, lift with two fingers, and click Release Fluid (top right) to disperse the fluid anytime.
